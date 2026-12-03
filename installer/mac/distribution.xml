@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="1">
+    <title>ProVoc 1.0</title>
+    <welcome file="welcome.txt"/>
+    <options customize="allow" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_localSystem="true"/>
+    <choices-outline>
+        <line choice="au"/>
+        <line choice="vst3"/>
+        <line choice="app"/>
+    </choices-outline>
+    <choice id="au" title="Audio Unit (Logic Pro, GarageBand)" description="Installs ProVoc.component">
+        <pkg-ref id="com.alonmeller.provoc.au"/>
+    </choice>
+    <choice id="vst3" title="VST3 (Ableton Live, Reaper, Cubase ...)" description="Installs ProVoc.vst3">
+        <pkg-ref id="com.alonmeller.provoc.vst3"/>
+    </choice>
+    <choice id="app" title="ProVoc stand-alone app" description="Installs ProVoc.app in Applications">
+        <pkg-ref id="com.alonmeller.provoc.app"/>
+    </choice>
+    <pkg-ref id="com.alonmeller.provoc.au" version="1.0.0">ProVoc-AU.pkg</pkg-ref>
+    <pkg-ref id="com.alonmeller.provoc.vst3" version="1.0.0">ProVoc-VST3.pkg</pkg-ref>
+    <pkg-ref id="com.alonmeller.provoc.app" version="1.0.0">ProVoc-App.pkg</pkg-ref>
+</installer-gui-script>

@@ -1,0 +1,101 @@
+name: Build ProVoc
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  JUCE_VERSION: 8.0.15
+
+jobs:
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get JUCE
+        run: git clone --depth 1 --branch $JUCE_VERSION https://github.com/juce-framework/JUCE.git JUCE
+      - name: Configure
+        run: cmake -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13
+      - name: Build
+        run: cmake --build build --config Release --target ProVoc_AU ProVoc_VST3 ProVoc_Standalone -- -quiet
+      - name: Ad-hoc sign
+        run: |
+          A=build/ProVoc_artefacts/Release
+          for b in "$A/AU/ProVoc.component" "$A/VST3/ProVoc.vst3" "$A/Standalone/ProVoc.app"; do
+            codesign --force --deep --sign - "$b"
+          done
+      - name: Validate AU
+        continue-on-error: true
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R build/ProVoc_artefacts/Release/AU/ProVoc.component ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          auval -v aumf Pvoc Amlr | tail -40
+      - name: pluginval (VST3 + AU)
+        continue-on-error: true
+        run: |
+          curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q pv.zip
+          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --skip-gui-tests --validate build/ProVoc_artefacts/Release/VST3/ProVoc.vst3 | tail -30
+          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --skip-gui-tests --validate ~/Library/Audio/Plug-Ins/Components/ProVoc.component | tail -30
+      - name: Package (.pkg inside .dmg)
+        run: |
+          A=build/ProVoc_artefacts/Release
+          mkdir -p pkgroot/au/Library/Audio/Plug-Ins/Components pkgroot/vst3/Library/Audio/Plug-Ins/VST3 pkgroot/app/Applications dist
+          cp -R "$A/AU/ProVoc.component" pkgroot/au/Library/Audio/Plug-Ins/Components/
+          cp -R "$A/VST3/ProVoc.vst3" pkgroot/vst3/Library/Audio/Plug-Ins/VST3/
+          cp -R "$A/Standalone/ProVoc.app" pkgroot/app/Applications/
+          chmod +x installer/mac/postinstall
+          pkgbuild --root pkgroot/au   --identifier com.alonmeller.provoc.au   --version 1.0.0 --install-location / --scripts installer/mac ProVoc-AU.pkg
+          pkgbuild --root pkgroot/vst3 --identifier com.alonmeller.provoc.vst3 --version 1.0.0 --install-location / ProVoc-VST3.pkg
+          pkgbuild --root pkgroot/app  --identifier com.alonmeller.provoc.app  --version 1.0.0 --install-location / ProVoc-App.pkg
+          productbuild --distribution installer/mac/distribution.xml --package-path . --resources installer/mac dist/ProVoc-Installer.pkg
+          mkdir dmg && cp dist/ProVoc-Installer.pkg dmg/ && cp installer/README-mac.txt "dmg/READ ME FIRST.txt"
+          hdiutil create -volname "ProVoc" -srcfolder dmg -ov -format UDZO dist/ProVoc-mac.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ProVoc-mac
+          path: dist/ProVoc-mac.dmg
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get JUCE
+        run: git clone --depth 1 --branch $env:JUCE_VERSION https://github.com/juce-framework/JUCE.git JUCE
+      - name: Configure
+        run: cmake -B build -G "Visual Studio 17 2022" -A x64
+      - name: Build
+        run: cmake --build build --config Release --target ProVoc_VST3 ProVoc_Standalone --parallel
+      - name: Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc installer\windows\provoc.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ProVoc-windows
+          path: dist/ProVoc-Windows-Setup.exe
+
+  release:
+    needs: [ macos, windows ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('build-{0}', github.run_number) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('ProVoc build {0}', github.run_number) }}
+          prerelease: ${{ !startsWith(github.ref, 'refs/tags/') }}
+          files: |
+            out/ProVoc-mac/ProVoc-mac.dmg
+            out/ProVoc-windows/ProVoc-Windows-Setup.exe

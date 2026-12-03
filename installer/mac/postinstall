@@ -1,0 +1,7 @@
+#!/bin/bash
+# remove quarantine flags so hosts load the plug-in without complaining
+xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/Components/ProVoc.component" 2>/dev/null
+xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/ProVoc.vst3" 2>/dev/null
+xattr -dr com.apple.quarantine "/Applications/ProVoc.app" 2>/dev/null
+killall -9 AudioComponentRegistrar 2>/dev/null
+exit 0

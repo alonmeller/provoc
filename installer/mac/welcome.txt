@@ -1,0 +1,8 @@
+ProVoc 1.0 - PV-66 Vocal Laboratory
+
+This installs:
+ - Audio Unit  -> /Library/Audio/Plug-Ins/Components
+ - VST3        -> /Library/Audio/Plug-Ins/VST3
+ - ProVoc.app  -> /Applications (works without any DAW)
+
+After installing, rescan plug-ins in your DAW (Reaper: Preferences > Plug-ins > Re-scan; Ableton: Preferences > Plug-ins > Rescan; Logic finds AUs on launch).
